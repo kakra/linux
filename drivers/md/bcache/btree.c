@@ -551,7 +551,7 @@ static void mca_data_alloc(struct btree *b, struct bkey *k, gfp_t gfp)
 				  max_t(unsigned int,
 					ilog2(b->c->btree_pages),
 					btree_order(k)),
-				  gfp)) {
+				  gfp | __GFP_RECLAIMABLE)) {
 		b->c->btree_cache_used++;
 		list_move(&b->list, &b->c->btree_cache);
 	} else {
