@@ -2170,6 +2170,17 @@ static ssize_t btrfs_devinfo_type_store(struct kobject *kobj,
 	if (!btrfs_dev_allocation_hint_valid(type))
 		return -EINVAL;
 
+	/*
+	 * Only devices with a device item in the chunk tree can be updated. A
+	 * dev-replace target (devid 0) has none until the replace finishes, and a
+	 * device being added or removed may not have one yet or any more.
+	 * btrfs_update_device() would fail with -ENOENT for those.
+	 */
+	if (device->devid == BTRFS_DEV_REPLACE_DEVID ||
+	    test_bit(BTRFS_DEV_STATE_REPLACE_TGT, &device->dev_state) ||
+	    !test_bit(BTRFS_DEV_STATE_IN_FS_METADATA, &device->dev_state))
+		return -EBUSY;
+
 	trans = btrfs_start_transaction(root, 1);
 	if (IS_ERR(trans))
 		return PTR_ERR(trans);
@@ -2180,7 +2191,13 @@ static ssize_t btrfs_devinfo_type_store(struct kobject *kobj,
 	ret = btrfs_update_device(trans, device);
 
 	if (ret < 0) {
-		btrfs_abort_transaction(trans, ret);
+		/*
+		 * -ENOENT means the device item is gone (the device is being
+		 * removed); nothing was modified, so there is no reason to
+		 * abort the transaction and force the filesystem read-only.
+		 */
+		if (ret != -ENOENT)
+			btrfs_abort_transaction(trans, ret);
 		btrfs_end_transaction(trans);
 		goto abort;
 	}
