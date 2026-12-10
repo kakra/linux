@@ -106,6 +106,13 @@ config BTRFS_ALLOCATOR_HINTS
 	  also not serialized with chunk allocation, so a concurrent new chunk
 	  may use either the old or the new setting.
 
+	  Writing a device's type in sysfs is an exclusive operation, like
+	  device add, remove and replace, balance, resize and swapfile
+	  activation. It fails with EBUSY while one of these is running or a
+	  balance is paused (a paused balance survives a remount), and while
+	  another type write is in progress. Retry once the operation has
+	  finished, or resume or cancel the paused balance.
+
 	  You are advised to watch your free space closely with btrfs tools
 	  instead of relying on df only.
 

@@ -466,6 +466,7 @@ enum btrfs_exclusive_operation {
 	BTRFS_EXCLOP_DEV_REPLACE,
 	BTRFS_EXCLOP_RESIZE,
 	BTRFS_EXCLOP_SWAP_ACTIVATE,
+	BTRFS_EXCLOP_DEV_TYPE,
 };
 
 /* Store data about transaction commits, exported via sysfs. */

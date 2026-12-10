@@ -1297,6 +1297,9 @@ static ssize_t btrfs_exclusive_operation_show(struct kobject *kobj,
 		case BTRFS_EXCLOP_SWAP_ACTIVATE:
 			str = "swap activate\n";
 			break;
+		case BTRFS_EXCLOP_DEV_TYPE:
+			str = "device type\n";
+			break;
 		default:
 			str = "UNKNOWN\n";
 			break;
@@ -2171,6 +2174,20 @@ static ssize_t btrfs_devinfo_type_store(struct kobject *kobj,
 		return -EINVAL;
 
 	/*
+	 * Run as an exclusive operation. Device remove deletes the device's
+	 * sysfs directory while holding a transaction handle and
+	 * device_list_mutex, and kernfs waits for this store to return first.
+	 * If this store were committing a transaction at that moment, the
+	 * commit would wait for the remove's handle (and for device_list_mutex
+	 * in write_all_supers()) while the remove waits for us: a deadlock that
+	 * blocks every writer on the filesystem. With the exclusive operation
+	 * held, device add, remove and replace cannot run concurrently with
+	 * this store.
+	 */
+	if (!btrfs_exclop_start(fs_info, BTRFS_EXCLOP_DEV_TYPE))
+		return -EBUSY;
+
+	/*
 	 * Only devices with a device item in the chunk tree can be updated. A
 	 * dev-replace target (devid 0) has none until the replace finishes, and a
 	 * device being added or removed may not have one yet or any more.
@@ -2178,12 +2195,16 @@ static ssize_t btrfs_devinfo_type_store(struct kobject *kobj,
 	 */
 	if (device->devid == BTRFS_DEV_REPLACE_DEVID ||
 	    test_bit(BTRFS_DEV_STATE_REPLACE_TGT, &device->dev_state) ||
-	    !test_bit(BTRFS_DEV_STATE_IN_FS_METADATA, &device->dev_state))
-		return -EBUSY;
+	    !test_bit(BTRFS_DEV_STATE_IN_FS_METADATA, &device->dev_state)) {
+		ret = -EBUSY;
+		goto out_exclop;
+	}
 
 	trans = btrfs_start_transaction(root, 1);
-	if (IS_ERR(trans))
-		return PTR_ERR(trans);
+	if (IS_ERR(trans)) {
+		ret = PTR_ERR(trans);
+		goto out_exclop;
+	}
 
 	prev_type = device->type;
 	device->type = type;
@@ -2206,9 +2227,12 @@ static ssize_t btrfs_devinfo_type_store(struct kobject *kobj,
 	if (ret < 0)
 		goto abort;
 
+	btrfs_exclop_finish(fs_info);
 	return len;
 abort:
 	device->type = prev_type;
+out_exclop:
+	btrfs_exclop_finish(fs_info);
 	return ret;
 }
 BTRFS_ATTR_RW(devid, type, btrfs_devinfo_type_show, btrfs_devinfo_type_store);
