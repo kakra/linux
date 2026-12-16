@@ -16,7 +16,8 @@ static struct kmem_cache *extent_map_cache;
 int __init btrfs_extent_map_init(void)
 {
 	extent_map_cache = kmem_cache_create("btrfs_extent_map",
-					     sizeof(struct extent_map), 0, 0, NULL);
+					     sizeof(struct extent_map), 0,
+					     SLAB_RECLAIM_ACCOUNT, NULL);
 	if (!extent_map_cache)
 		return -ENOMEM;
 	return 0;
