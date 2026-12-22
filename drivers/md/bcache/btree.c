@@ -551,7 +551,7 @@ static void mca_data_alloc(struct btree *b, struct bkey *k, gfp_t gfp)
 				  max_t(unsigned int,
 					ilog2(b->c->btree_pages),
 					btree_order(k)),
-				  gfp)) {
+				  gfp | __GFP_RECLAIMABLE)) {
 		b->c->btree_cache_used++;
 		list_move(&b->list, &b->c->btree_cache);
 	} else {
@@ -2823,7 +2823,7 @@ void bch_btree_exit(void)
 int __init bch_btree_init(void)
 {
 	btree_io_wq = alloc_workqueue("bch_btree_io",
-				      WQ_MEM_RECLAIM | WQ_PERCPU, 0);
+				      WQ_MEM_RECLAIM | WQ_UNBOUND, 0);
 	if (!btree_io_wq)
 		return -ENOMEM;
 
